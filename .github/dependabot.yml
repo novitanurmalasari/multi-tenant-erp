@@ -33,6 +33,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # The maven build image tag also names the Java version (3.9-eclipse-temurin-21), so a
+      # "minor" Maven bump can quietly switch the build to a newer Java. Upgrade it by hand.
+      - dependency-name: "maven"
   - package-ecosystem: docker
     directory: /frontend
     schedule:
