@@ -1,0 +1,31 @@
+# Backend
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local secrets
+.env
+
+# Personal notes, not published
+LOCAL-TESTING.md
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+
+# Files the local guide creates in this folder
+frontend/coverage/
+/*.pdf
+/*.sql
+jar.txt

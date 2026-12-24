@@ -1,0 +1,109 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp
+    ports:
+      - "${DB_PORT:-5453}:5432"
+    volumes:
+      - erp-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Shared rate-limit counters, so the limits hold across several backend instances.
+  # Not published: only the backend talks to it.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every e-mail (invitations, reset links). Web UI and API on MAILHOG_PORT;
+  # SMTP stays inside the Docker network.
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "${MAILHOG_PORT:-8026}:8025"
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/erp
+      DB_USERNAME: erp
+      DB_PASSWORD: erp
+      # Demo values: the backend refuses this placeholder secret outside the demo profile.
+      JWT_SECRET: ${JWT_SECRET:-docker-compose-demo-secret-change-me-please}
+      SPRING_PROFILES_ACTIVE: demo
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
+      SIGNUPS_PER_IP: ${SIGNUPS_PER_IP:-5}
+      PASSWORD_RESETS_PER_HOUR: ${PASSWORD_RESETS_PER_HOUR:-5}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-platform@example.com}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-platform12345}
+      # This stack serves plain HTTP on localhost; behind HTTPS keep the default (true).
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Links in e-mails point at the frontend the browser uses.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: 1025
+      RATE_LIMIT_STORE: redis
+      REDIS_HOST: redis
+      MANAGEMENT_HEALTH_REDIS_ENABLED: "true"
+      # One JSON object per log line (Elastic Common Schema), with requestId, userId and
+      # tenantId, ready for Loki, Elasticsearch or CloudWatch.
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ${LOG_FORMAT:-ecs}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Optional: docker compose --profile observability up -d
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [observability]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/erp.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  erp-data:

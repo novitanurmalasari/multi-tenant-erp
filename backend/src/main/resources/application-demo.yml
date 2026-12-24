@@ -1,0 +1,12 @@
+# The "demo" profile, used by docker compose: sample data and a platform admin, so
+# everything can be tried right away. Never use it for real customers.
+app:
+  platform-admin:
+    email: ${PLATFORM_ADMIN_EMAIL:platform@example.com}
+    password: ${PLATFORM_ADMIN_PASSWORD:platform12345}
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}

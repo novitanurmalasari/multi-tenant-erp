@@ -1,0 +1,103 @@
+spring:
+  application:
+    name: erp-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5453/erp}
+    username: ${DB_USERNAME:erp}
+    password: ${DB_PASSWORD:erp}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Tables live in one schema per company, so Hibernate cannot validate them at
+      # startup against a single schema. Flyway owns the schema; the tests check it.
+      ddl-auto: none
+  flyway:
+    # Spring Boot migrates only the shared control schema (tenants, users). Each
+    # company schema is migrated with db/tenant by TenantSchemas.
+    locations: classpath:db/control
+  mvc:
+    problemdetails:
+      enabled: true
+  data:
+    redis:
+      # Only used with app.rate-limit.store=redis (docker compose runs its own Redis).
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      repositories:
+        enabled: false
+  # E-mail (invitations, password resets): set spring.mail.host (MAIL_HOST) to send through
+  # SMTP; docker compose uses MailHog. Without it, the e-mails are written to the log.
+
+app:
+  jwt:
+    # Required, no default: without JWT_SECRET (at least 32 random characters) the
+    # application does not start, so a build can never run with a secret from GitHub.
+    secret: ${JWT_SECRET}
+    issuer: erp-backend
+    # Short: an access token cannot be taken back on its own (AccountStatusFilter does that).
+    ttl: PT15M
+    # How long a browser stays signed in without being used; every refresh rotates the token.
+    refresh-ttl: P7D
+    # Browsers accept Secure cookies on http://localhost; set false only for plain HTTP elsewhere.
+    cookie-secure: ${COOKIE_SECURE:true}
+  signup:
+    # false: only the platform admin onboards companies; register answers 403.
+    enabled: ${SIGNUP_ENABLED:true}
+  rate-limit:
+    login-failures-per-email: ${LOGIN_FAILURES_PER_EMAIL:5}
+    login-failures-per-ip: ${LOGIN_FAILURES_PER_IP:30}
+    signups-per-ip: ${SIGNUPS_PER_IP:5}
+    password-resets-per-hour: ${PASSWORD_RESETS_PER_HOUR:5}
+    # memory: per instance. redis: shared by all instances (needed when running more than one).
+    store: ${RATE_LIMIT_STORE:memory}
+  mail:
+    from: ${MAIL_FROM:Mini ERP <no-reply@mini-erp.local>}
+    # Where the links in e-mails point to: the address of the web app.
+    base-url: ${APP_BASE_URL:http://localhost:4200}
+  platform-admin:
+    # Created at the first start when both are set. Leave empty to create none.
+    email: ${PLATFORM_ADMIN_EMAIL:}
+    password: ${PLATFORM_ADMIN_PASSWORD:}
+    name: ${PLATFORM_ADMIN_NAME:Platform Admin}
+
+server:
+  error:
+    include-message: never
+  # Behind nginx: take the client address from X-Forwarded-For, which nginx overwrites.
+  forward-headers-strategy: native
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # The Docker image adds prometheus, on the separate, unpublished management port 8081.
+        include: ${METRICS_ENDPOINTS:health,info}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    # Neither takes the whole app out of service. Without Redis only sign-in, sign-up and reset
+    # requests fail (the limits fail closed: no unlimited guessing); without a mail server the
+    # link can be sent again later.
+    mail:
+      enabled: false
+    redis:
+      enabled: false
+  metrics:
+    tags:
+      application: erp-backend
+    distribution:
+      # Latency histograms, so Prometheus can compute p95/p99 per endpoint.
+      percentiles-histogram:
+        http.server.requests: true
+        erp.invoice.issue: true
+
+springdoc:
+  # The API description and Swagger UI are off unless switched on (the demo profile
+  # does): no need to hand an attacker a map of every endpoint in production.
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
+    path: /swagger-ui.html
