@@ -23,6 +23,12 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Angular 19 only accepts TypeScript below 5.9 and zone.js 0.15.x, so these move
+      # together with an Angular upgrade, never on their own.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "zone.js"
+        update-types: ["version-update:semver-minor"]
     groups:
       frontend:
         patterns: ["*"]
