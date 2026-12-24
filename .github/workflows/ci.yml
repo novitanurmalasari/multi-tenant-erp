@@ -68,7 +68,7 @@ jobs:
       - name: Backend logs
         if: failure()
         run: docker compose logs backend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
